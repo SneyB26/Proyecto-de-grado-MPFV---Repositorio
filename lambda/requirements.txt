@@ -1,0 +1,5 @@
+# Mismas versiones con las que Colab creó los paquetes (tabla "Paquete para AWS" de la celda 8).
+# Si Colab cambia de versión, se actualizan aquí y se reconstruyen las imágenes.
+scikit-learn==1.6.1
+numpy==2.4.6
+pandas==2.2.3

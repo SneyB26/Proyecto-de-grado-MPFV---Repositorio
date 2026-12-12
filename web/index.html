@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modelo Predictivo FV · UAC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0c0f13;
+  --panel:#141920;
+  --panel2:#1a2029;
+  --line:#262e3a;
+  --ink:#e8ecf1;
+  --mute:#8b96a5;
+  --sun:#f5b400;
+  --real:#4ade80;
+  --warn:#fbbf24;
+  --bad:#f05252;
+  --info:#5cc8f5;
+  --fore:#fb923c;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;margin:0}
+.wrap{max-width:1240px;margin:auto;padding:24px max(4vw,14px) 48px}
+
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:14px}
+.brand svg{flex:none}
+.brand h1{font-size:clamp(22px,3vw,30px);line-height:1.1;font-weight:700}
+.brand p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.live{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute);display:inline-block}
+.dot.on{background:var(--real);box-shadow:0 0 0 4px rgba(74,222,128,.15)}
+.dot.err{background:var(--bad)}
+.dot.demo{background:var(--sun)}
+
+button,select{font:inherit;font-size:14px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:#3a4554}
+button:focus-visible,select:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+button.pri{background:var(--sun);color:#111;border-color:var(--sun);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+label.tog{display:flex;align-items:center;gap:6px;cursor:pointer}
+
+.sistemas{display:flex;flex-wrap:wrap;gap:6px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.sistemas button{flex:1 1 180px;border:0;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;gap:8px}
+.sistemas button[aria-pressed=true]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--sun)}
+.sistemas .cargado{font-size:11px;font-weight:600;color:var(--real);border:1px solid rgba(74,222,128,.4);border-radius:999px;padding:1px 8px}
+
+.banner{display:none;padding:12px 16px;border-radius:10px;margin-bottom:16px;font-size:14px;border:1px solid}
+.banner.show{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.banner.err{background:rgba(240,82,82,.08);border-color:rgba(240,82,82,.4)}
+.banner.warn{background:rgba(245,180,0,.08);border-color:rgba(245,180,0,.4)}
+
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.nav select{flex:1 1 260px}
+.chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.chip.sint{color:var(--fore);border-color:rgba(251,146,60,.45)}
+.chip.ent{color:var(--info);border-color:rgba(92,200,245,.4)}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.panel h2{font-size:16px;font-weight:600;margin-bottom:4px}
+.sub{color:var(--mute);font-size:13px;margin:0 0 12px}
+
+.modelo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.modelo div span{display:block;font-size:12px;color:var(--mute);margin-bottom:2px}
+.modelo div p{margin:0;font-size:14px}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi .lab{font-size:13px;color:var(--mute)}
+.kpi .val{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-size:clamp(24px,3vw,34px);font-weight:600;line-height:1.15;white-space:nowrap}
+.kpi .val.txt{font-size:clamp(18px,2.2vw,24px);white-space:normal}
+.kpi .val small{font-size:15px;color:var(--mute);font-weight:500}
+.kpi .note{font-size:13px;color:var(--mute);margin-top:4px}
+.ok{color:var(--real)}.warn{color:var(--warn)}.bad{color:var(--bad)}.gris{color:var(--mute)}
+
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-bottom:16px}
+.fig{position:relative;height:380px}
+.fig.md{height:300px}
+.m{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.m:last-child{border:0}
+.m span{color:var(--mute);font-size:13px}
+.m b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:15px;white-space:nowrap;text-align:right}
+.manana{margin-top:14px;padding:14px;border-radius:10px;background:var(--panel2);border:1px dashed rgba(251,146,60,.45)}
+.manana span{font-size:13px;color:var(--mute)}
+.manana b{display:block;font-family:"Inter Tight",Inter,sans-serif;font-size:28px;font-weight:600;color:var(--fore);white-space:nowrap}
+
+.recs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.rec h3{font-size:14px;font-weight:600;color:var(--mute);margin-bottom:6px}
+.rec p{margin:0;font-size:15px}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--mute);text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 8px;border-bottom:1px solid var(--line)}
+td:first-child{white-space:nowrap}
+td.n,th.n{text-align:right;font-family:"JetBrains Mono",monospace;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--panel2)}
+tbody tr.sel{background:rgba(245,180,0,.08);box-shadow:inset 3px 0 0 var(--sun)}
+.tbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:8px}
+.sec{margin-bottom:16px}
+
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--mute);font-size:13px;padding:8px 0}
+pre{background:#07090c;color:#9be7b5;padding:12px;font:12px/1.5 "JetBrains Mono",monospace;overflow:auto;border-radius:8px;max-height:300px;border:1px solid var(--line)}
+footer{color:var(--mute);font-size:13px;margin-top:24px;text-align:center}
+
+@media(max-width:960px){
+  .kpis,.modelo{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  .recs,.modelo{grid-template-columns:minmax(0,1fr)}
+  .fig{height:300px}
+  table{font-size:13px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+      <circle cx="23" cy="15" r="7" fill="#f5b400"/>
+      <g stroke="#f5b400" stroke-width="2" stroke-linecap="round">
+        <line x1="23" y1="2" x2="23" y2="5"/><line x1="10" y1="15" x2="13" y2="15"/><line x1="33" y1="15" x2="36" y2="15"/>
+        <line x1="14" y1="6" x2="16" y2="8"/><line x1="32" y1="6" x2="30" y2="8"/>
+      </g>
+      <path d="M6 42 L12 26 H40 L34 42 Z" fill="#1f3550" stroke="#5cc8f5" stroke-width="1.5"/>
+      <path d="M9.5 34 H37 M19 26 L16 42 M30 26 L27 42" stroke="#5cc8f5" stroke-width="1" opacity=".7"/>
+    </svg>
+    <div>
+      <h1>Modelo predictivo fotovoltaico</h1>
+      <p id="subtitulo">Universidad Autónoma del Caribe · Pronóstico del día siguiente y estimación del mismo día con Machine Learning</p>
+    </div>
+  </div>
+  <div class="live">
+    <span class="dot" id="dot"></span><span id="estadoConexion">Conectando…</span>
+    <button id="btnRecargar" class="pri">Actualizar</button>
+    <label class="tog"><input type="checkbox" id="auto"> Auto 5 min</label>
+  </div>
+</header>
+
+<div class="sistemas" id="sistemas" role="group" aria-label="Sistema fotovoltaico">
+  <button data-s="local">Barranquilla (UAC)</button>
+  <button data-s="usa">Estados Unidos (PVDAQ)</button>
+  <button data-s="india">India (Kaggle)</button>
+</div>
+
+<div class="banner" id="banner">
+  <span id="bannerTxt"></span>
+  <span id="bannerBtns"><button id="btnReintentar">Reintentar</button> <button id="btnDemo">Ver con datos de ejemplo</button></span>
+</div>
+
+<section class="panel modelo" id="modelo">
+  <div><span>Pronóstico del día siguiente</span><p id="dPronostico">—</p></div>
+  <div><span>Estimación del mismo día</span><p id="dEstimacion">—</p></div>
+  <div><span>Límites del índice</span><p id="dLimites">—</p></div>
+  <div><span>Modelo cargado en AWS</span><p id="dCargado">—</p></div>
+</section>
+
+<div class="nav">
+  <button id="btnPrev" aria-label="Día anterior">←</button>
+  <select id="selector" aria-label="Seleccionar día"></select>
+  <button id="btnNext" aria-label="Día siguiente">→</button>
+  <span id="chips"></span>
+</div>
+
+<section class="kpis">
+  <div class="panel kpi">
+    <div class="lab">Estado operativo</div>
+    <div class="val txt" id="kEstado">—</div>
+    <div class="note" id="kCausa"></div>
+  </div>
+  <div class="panel kpi">
+    <div class="lab">Energía estimada</div>
+    <div class="val" id="kEst">—</div>
+    <div class="note">Con el clima medido el mismo día</div>
+  </div>
+  <div class="panel kpi">
+    <div class="lab">Energía real</div>
+    <div class="val" id="kReal">—</div>
+    <div class="note" id="kRealNota"></div>
+  </div>
+  <div class="panel kpi">
+    <div class="lab">Índice de desempeño</div>
+    <div class="val" id="kIndice">—</div>
+    <div class="note" id="kSigma">Real / estimada</div>
+  </div>
+</section>
+
+<section class="main">
+  <div class="panel">
+    <h2>Potencia real, estimada y pronosticada</h2>
+    <p class="sub" id="subCurva">—</p>
+    <div class="fig"><canvas id="grafica"></canvas></div>
+  </div>
+  <div class="panel">
+    <h2>Pronóstico del día siguiente</h2>
+    <p class="sub">Lo que el modelo publicó ayer frente a lo que pasó hoy</p>
+    <div class="m"><span>Publicado ayer para hoy</span><b id="pAyer">—</b></div>
+    <div class="m"><span>Energía real</span><b id="pReal">—</b></div>
+    <div class="m"><span>Error de energía</span><b id="pError">—</b></div>
+    <div class="m"><span>R² de la curva</span><b id="pR2">—</b></div>
+    <div class="m"><span>Irradiación del día</span><b id="pIrr">—</b></div>
+    <div class="manana">
+      <span id="pFecha">Pronóstico para —</span>
+      <b id="pSig">—</b>
+    </div>
+  </div>
+</section>
+
+<section class="recs">
+  <div class="panel rec"><h3>Limpieza</h3><p id="rLimpieza">—</p></div>
+  <div class="panel rec"><h3>Mantenimiento</h3><p id="rMant">—</p></div>
+  <div class="panel rec"><h3>Vida útil estimada</h3><p id="rVida">—</p></div>
+</section>
+
+<section class="panel sec">
+  <h2>Índice de desempeño por día</h2>
+  <p class="sub">100 % es el desempeño normal. Bajo el límite de advertencia el día se marca como posible pérdida y bajo el límite de acción requiere inspección. Clic en un punto para abrir ese día.</p>
+  <div class="fig md"><canvas id="graficaIndice"></canvas></div>
+</section>
+
+<section class="panel">
+  <div class="tbar">
+    <div>
+      <h2>Histórico de inferencias</h2>
+      <p class="sub" id="resumenHist" style="margin:0"></p>
+    </div>
+    <button id="btnCsv">Exportar CSV</button>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Fecha</th><th class="n">Irradiación (kWh/m²)</th><th class="n">Estimada (kWh)</th><th class="n">Real (kWh)</th><th class="n">Índice (%)</th><th>Estado</th><th class="n">Pronóstico (kWh)</th><th class="n">Error (%)</th></tr></thead>
+      <tbody id="tablaHist"></tbody>
+    </table>
+  </div>
+  <details>
+    <summary>Respuesta JSON de la API (depuración)</summary>
+    <pre id="debug"></pre>
+  </details>
+</section>
+
+<footer>Fuente: <span id="fuente">—</span> · Última consulta: <span id="ultima">—</span></footer>
+</div>
+
+<script>
+{
+// La misma URL sirve a los tres sistemas: los días nuevos los procesa el modelo cargado en la Lambda
+// y el historial de cada sistema se lee de DynamoDB con ?sistema=
+const API_URL = "https://th4jwo005k.execute-api.us-east-2.amazonaws.com/prod";
+const AUTO_MS = 5 * 60 * 1000;
+
+const NOMBRES = { local: "Barranquilla (UAC)", usa: "Estados Unidos (PVDAQ)", india: "India (Kaggle)" };
+const CLASES_ESTADO = {
+  "Operación óptima": "ok",
+  "Posible pérdida": "warn",
+  "Sobreproducción": "warn",
+  "Sobreproducción significativa": "bad",
+  "Requiere inspección": "bad",
+  "Irradiación insuficiente": "gris",
+  "Sin estimación": "gris"
+};
+const C = { sun: "#f5b400", real: "#4ade80", warn: "#fbbf24", bad: "#f05252", info: "#5cc8f5", fore: "#fb923c", mute: "#8b96a5", line: "#262e3a", ink: "#e8ecf1" };
+const COLOR_CLASE = { ok: C.real, warn: C.warn, bad: C.bad, gris: C.mute };
+
+const $ = id => document.getElementById(id);
+const SUBTITULO = $("subtitulo").textContent;
+
+let prefijo = "local";
+let sistema = null;
+let datos = [];
+let idx = 0;
+let charts = {};
+let timer = null;
+
+Chart.defaults.color = C.mute;
+Chart.defaults.font.family = "Inter, sans-serif";
+Chart.defaults.borderColor = C.line;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = v => (v == null || v === "" || !Number.isFinite(Number(v))) ? null : Number(v);
+const fmt = (v, d = 2) => num(v) == null ? "—" : Number(v).toLocaleString("es-CO", { minimumFractionDigits: d, maximumFractionDigits: d });
+const claseEstado = e => CLASES_ESTADO[e] || "gris";
+
+// Las potencias en W se muestran en kW y las energías en Wh, en kWh
+const escala = () => sistema && sistema.unidad_potencia === "W" ? 1 / 1000 : 1;
+const kwh = v => num(v) == null ? null : num(v) * escala();
+const energia = (v, d = 2) => kwh(v) == null ? "—" : `${fmt(kwh(v), d)} kWh`;
+
+function setConexion(tipo, txt) {
+  $("dot").className = "dot " + tipo;
+  $("estadoConexion").textContent = txt;
+}
+
+function avisar(tipo, txt, conBotones) {
+  $("banner").className = "banner show " + tipo;
+  $("bannerTxt").textContent = txt;
+  $("bannerBtns").style.display = conBotones ? "" : "none";
+}
+
+function marcarSistema(cargado) {
+  for (const b of $("sistemas").querySelectorAll("button")) {
+    const s = b.dataset.s;
+    b.setAttribute("aria-pressed", s === prefijo);
+    b.innerHTML = esc(NOMBRES[s]) + (s === cargado ? ` <span class="cargado">cargado en AWS</span>` : "");
+  }
+}
+
+function limpiar() {
+  sistema = null; datos = []; idx = 0;
+  for (const k in charts) { charts[k].destroy(); delete charts[k]; }
+  ["selector", "tablaHist", "chips"].forEach(id => $(id).innerHTML = "");
+  ["kEstado", "kEst", "kReal", "kIndice", "pAyer", "pReal", "pError", "pR2", "pIrr", "pSig", "rLimpieza", "rMant", "rVida",
+   "dPronostico", "dEstimacion", "dLimites", "dCargado", "subCurva"].forEach(id => $(id).textContent = "—");
+  ["kCausa", "kRealNota", "resumenHist"].forEach(id => $(id).textContent = "");
+  $("kEstado").className = "val txt";
+  $("kIndice").className = "val";
+  $("banner").className = "banner";
+  $("subtitulo").textContent = SUBTITULO;
+}
+
+async function cargar() {
+  // La vista elegida queda en la dirección para poder compartirla: ?sistema=usa
+  try { history.replaceState(null, "", `?sistema=${prefijo}`); } catch (e) {}
+  limpiar();
+  marcarSistema(null);
+  setConexion("", "Consultando AWS…");
+  $("btnRecargar").disabled = true;
+  try {
+    const r = await fetch(`${API_URL}/data?sistema=${encodeURIComponent(prefijo)}`, { cache: "no-store" });
+    const data = await r.json();
+    $("debug").textContent = JSON.stringify(data, null, 2);
+    if (Array.isArray(data)) throw new Error("La Lambda desplegada es la versión anterior; despliega la imagen nueva.");
+    if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
+    mostrar(data, "API Gateway (AWS, us-east-2)");
+    setConexion("on", `En línea · ${datos.length} días`);
+  } catch (e) {
+    console.error(e);
+    setConexion("err", "Sin conexión");
+    avisar("err", `No fue posible obtener los datos de AWS: ${e.message}`, true);
+  } finally {
+    $("btnRecargar").disabled = false;
+    $("ultima").textContent = new Date().toLocaleString("es-CO");
+  }
+}
+
+function mostrar(data, fuente) {
+  sistema = data.sistema || null;
+  datos = data.registros || [];
+  $("fuente").textContent = fuente;
+  marcarSistema(data.modelo_cargado);
+  mostrarModelo(data.modelo_cargado);
+  if (!sistema || datos.length === 0) {
+    avisar("warn", `Aún no hay días procesados de ${NOMBRES[prefijo]}. Despliega su imagen en la Lambda y envía sus días con POST /infer.`, false);
+    return;
+  }
+  llenarSelector();
+  llenarHistorial();
+  graficarIndice();
+  actualizar(datos.length - 1);
+}
+
+function mostrarModelo(cargado) {
+  const nombreCargado = NOMBRES[cargado] || cargado || "—";
+  if (!sistema) { $("dCargado").textContent = nombreCargado; return; }
+  $("subtitulo").textContent = sistema.nombre || SUBTITULO;
+  $("dPronostico").textContent = sistema.pronostico || "—";
+  const vars = Array.isArray(sistema.variables_estimacion) ? sistema.variables_estimacion.join(", ") : "";
+  $("dEstimacion").textContent = (sistema.estimacion || "—") + (vars ? ` con ${vars}` : "");
+  $("dLimites").textContent = `Advertencia ${fmt(sistema.limite_advertencia, 1)} % · acción ${fmt(sistema.limite_accion, 1)} %. No se evalúan días con menos de ${fmt(sistema.irradiacion_minima)} kWh/m²`;
+  $("dCargado").textContent = nombreCargado + (cargado === sistema.prefijo ? "" : " (este sistema solo muestra su historial)");
+}
+
+function llenarSelector() {
+  $("selector").innerHTML = datos.map((d, i) => `<option value="${i}">Día ${esc(d.date)} · ${esc(d.estado)}</option>`).join("");
+}
+
+function llenarHistorial() {
+  $("tablaHist").innerHTML = datos.map((d, i) => `<tr data-i="${i}">
+      <td>${esc(d.date)}</td>
+      <td class="n">${fmt(d.irradiacion)}</td>
+      <td class="n">${fmt(kwh(d.energia_estimada))}</td>
+      <td class="n">${fmt(kwh(d.energia_real))}</td>
+      <td class="n">${fmt(d["indice_desempeño"], 1)}</td>
+      <td class="${claseEstado(d.estado)}">${esc(d.estado)}</td>
+      <td class="n">${fmt(kwh(d.energia_pronosticada))}</td>
+      <td class="n">${fmt(d.error_energia_pronostico, 1)}</td>
+    </tr>`).join("");
+
+  const evaluados = datos.filter(d => d.evaluado && num(d["indice_desempeño"]) != null);
+  const prom = evaluados.length ? evaluados.reduce((s, d) => s + num(d["indice_desempeño"]), 0) / evaluados.length : null;
+  const alertas = datos.filter(d => ["warn", "bad"].includes(claseEstado(d.estado))).length;
+  $("resumenHist").textContent = `${datos.length} días · ${evaluados.length} evaluados` +
+    (prom != null ? ` · índice promedio ${fmt(prom, 1)} %` : "") + ` · ${alertas} con alerta`;
+}
+
+function actualizar(i) {
+  if (!datos.length) return;
+  idx = Math.max(0, Math.min(i, datos.length - 1));
+  const d = datos[idx];
+  const cls = claseEstado(d.estado);
+
+  $("selector").value = idx;
+  $("btnPrev").disabled = idx === 0;
+  $("btnNext").disabled = idx === datos.length - 1;
+
+  $("chips").innerHTML =
+    `<span class="chip ent">${d.dentro_del_entrenamiento ? "Periodo de entrenamiento" : "Fuera del entrenamiento"}</span> ` +
+    (num(d.perdida_sintetica) > 0 ? `<span class="chip sint">Pérdida sintética ${fmt(d.perdida_sintetica, 0)} %</span>` : "");
+
+  $("kEstado").textContent = d.estado || "—";
+  $("kEstado").className = "val txt " + cls;
+  let causa = d.evaluado
+    ? `Irradiación ${fmt(d.irradiacion)} kWh/m²`
+    : `No se evalúa: ${fmt(d.irradiacion)} kWh/m² es menor que ${fmt(sistema.irradiacion_minima)} kWh/m²`;
+  if (num(d.perdida_sintetica) > 0) causa += ` · pérdida sintética de ${fmt(d.perdida_sintetica, 0)} %`;
+  $("kCausa").textContent = causa;
+
+  $("kEst").innerHTML = kwh(d.energia_estimada) == null ? "—" : `${fmt(kwh(d.energia_estimada))} <small>kWh</small>`;
+  $("kReal").innerHTML = kwh(d.energia_real) == null ? "—" : `${fmt(kwh(d.energia_real))} <small>kWh</small>`;
+  const dif = kwh(d.energia_real) != null && kwh(d.energia_estimada) != null ? kwh(d.energia_real) - kwh(d.energia_estimada) : null;
+  $("kRealNota").textContent = dif == null ? "Medición del inversor" : `Diferencia ${dif >= 0 ? "+" : ""}${fmt(dif)} kWh frente a la estimada`;
+
+  const ind = num(d["indice_desempeño"]);
+  $("kIndice").innerHTML = ind == null ? "—" : `${fmt(ind, 1)} <small>%</small>`;
+  $("kIndice").className = "val " + (ind == null ? "" : cls);
+  $("kSigma").textContent = num(d.desviacion_sigmas) == null ? "Real / estimada" : `Desviación ${fmt(d.desviacion_sigmas)} σ`;
+
+  $("pAyer").textContent = num(d.energia_pronosticada) == null ? "Sin pronóstico" : energia(d.energia_pronosticada);
+  $("pReal").textContent = energia(d.energia_real);
+  $("pError").textContent = num(d.error_energia_pronostico) == null ? "—" : `${fmt(d.error_energia_pronostico, 1)} %`;
+  $("pR2").textContent = fmt(d.r2_pronostico, 3);
+  $("pIrr").textContent = num(d.irradiacion) == null ? "—" : `${fmt(d.irradiacion)} kWh/m²`;
+  $("pFecha").textContent = `Pronóstico para ${d.fecha_objetivo || "—"}`;
+  $("pSig").textContent = energia(d.energia_pronostico_siguiente);
+
+  $("rLimpieza").textContent = d.limpieza || "Sin recomendación";
+  $("rMant").textContent = d.mantenimiento || "Sin recomendación";
+  $("rVida").textContent = num(d.vida_util_anios) == null ? "Sin días suficientes" : `${fmt(d.vida_util_anios, 1)} años`;
+
+  $("subCurva").textContent = `Día ${d.date} · ${sistema.horas ? `${sistema.horas[0]} a ${sistema.horas[sistema.horas.length - 1]}` : ""}`;
+  graficarDia(d);
+
+  for (const tr of $("tablaHist").rows) tr.classList.toggle("sel", Number(tr.dataset.i) === idx);
+  if (charts.indice) {
+    charts.indice.data.datasets[0].pointRadius = datos.map((_, k) => k === idx ? 7 : 4);
+    charts.indice.update("none");
+  }
+}
+
+function nuevoChart(clave, canvas, config) {
+  if (charts[clave]) charts[clave].destroy();
+  charts[clave] = new Chart(canvas, config);
+}
+
+function opciones(titulo, desdeCero, extra = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "top", align: "end", labels: { boxWidth: 14, usePointStyle: true } },
+      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y == null ? "—" : fmt(c.parsed.y, 2)}` } }
+    },
+    scales: {
+      x: { grid: { color: C.line }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+      y: { beginAtZero: desdeCero, grid: { color: C.line }, title: { display: true, text: titulo } }
+    },
+    ...extra
+  };
+}
+
+function graficarDia(d) {
+  const potencia = curva => (curva || []).map(v => num(v) == null ? null : num(v) * escala());
+  const series = [
+    { label: "Real (kW)", data: potencia(d.potencia_real), borderColor: C.real, backgroundColor: C.real, borderWidth: 2.5, tension: .35, pointRadius: 2 },
+    { label: "Estimada, mismo día (kW)", data: potencia(d.potencia_estimada), borderColor: C.sun, backgroundColor: "rgba(245,180,0,.12)", borderDash: [6, 4], borderWidth: 2, fill: true, tension: .35, pointRadius: 0, pointHoverRadius: 4 }
+  ];
+  if (d.pronostico_del_dia) {
+    series.push({ label: "Pronóstico publicado ayer (kW)", data: potencia(d.pronostico_del_dia), borderColor: C.fore, backgroundColor: C.fore, borderDash: [2, 3], borderWidth: 2, tension: .35, pointRadius: 0, pointHoverRadius: 4 });
+  }
+  nuevoChart("dia", $("grafica"), { type: "line", data: { labels: sistema.horas || [], datasets: series }, options: opciones("Potencia (kW)", true) });
+}
+
+// Índice por día con los límites de control del sistema
+function graficarIndice() {
+  const fechas = datos.map(d => d.date);
+  const limite = (label, valor, color) => ({ label, data: fechas.map(() => num(valor)), borderColor: color, borderDash: [6, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 });
+  nuevoChart("indice", $("graficaIndice"), {
+    type: "line",
+    data: {
+      labels: fechas,
+      datasets: [
+        { label: "Índice de desempeño (%)", data: datos.map(d => num(d["indice_desempeño"])), borderColor: C.ink, borderWidth: 2, tension: .2,
+          pointRadius: 4, pointBackgroundColor: datos.map(d => COLOR_CLASE[claseEstado(d.estado)]), pointBorderColor: datos.map(d => COLOR_CLASE[claseEstado(d.estado)]) },
+        limite("Advertencia", sistema.limite_advertencia, C.warn),
+        limite("Acción", sistema.limite_accion, C.bad),
+        limite("Sobreproducción", sistema.limite_sobreproduccion, C.mute)
+      ]
+    },
+    options: opciones("Índice (%)", false, {
+      onClick: (ev, _, chart) => {
+        const p = chart.getElementsAtEventForMode(ev, "nearest", { intersect: false, axis: "x" }, false);
+        if (p.length) actualizar(p[0].index);
+      }
+    })
+  });
+}
+
+function exportarCsv() {
+  if (!datos.length) return;
+  const cab = ["fecha", "irradiacion_kWh_m2", "energia_estimada_kWh", "energia_real_kWh", "indice_desempeno", "desviacion_sigmas", "estado",
+               "energia_pronosticada_kWh", "error_pronostico_pct", "r2_pronostico", "limpieza", "mantenimiento", "vida_util_anios"];
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const filas = datos.map(d => [d.date, d.irradiacion, kwh(d.energia_estimada), kwh(d.energia_real), d["indice_desempeño"], d.desviacion_sigmas, d.estado,
+    kwh(d.energia_pronosticada), d.error_energia_pronostico, d.r2_pronostico, d.limpieza, d.mantenimiento, d.vida_util_anios].map(q).join(","));
+  const blob = new Blob(["﻿" + [cab.join(","), ...filas].join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `historico_${prefijo}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// Datos sintéticos con la misma estructura de la API, solo para previsualizar el diseño
+function datosEjemplo() {
+  const horas = [];
+  for (let m = 330; m <= 1080; m += 30) horas.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+  const curva = f => horas.map((_, i) => Math.max(0, Math.sin(Math.PI * (i + .5) / horas.length) ** 1.3 * 4200 * f));
+  const sum = c => c.reduce((a, b) => a + b, 0) * .5;
+  const registros = [];
+  let anterior = null;
+  const hoy = new Date();
+  for (let k = 13; k >= 0; k--) {
+    const f = new Date(hoy); f.setDate(hoy.getDate() - k);
+    const sig = new Date(f); sig.setDate(f.getDate() + 1);
+    const nub = .55 + Math.random() * .45;
+    const est = curva(nub);
+    const perdida = k === 4 ? 15 : 0;
+    const factor = (.9 + Math.random() * .16) * (1 - perdida / 100);
+    const real = est.map(p => Math.max(0, p * factor + (Math.random() - .5) * 300));
+    const irr = 6.2 * nub;
+    const evaluado = irr >= 3;
+    const ind = sum(real) / sum(est) * 100;
+    const estado = !evaluado ? "Irradiación insuficiente" : ind < 85 ? "Requiere inspección" : ind < 92 ? "Posible pérdida" : ind > 112 ? "Sobreproducción" : "Operación óptima";
+    const pronHoy = anterior;
+    const pronSig = curva(.6 + Math.random() * .4);
+    registros.push({
+      date: f.toISOString().slice(0, 10), fecha_objetivo: sig.toISOString().slice(0, 10),
+      irradiacion: irr, evaluado, dentro_del_entrenamiento: k > 9, perdida_sintetica: perdida,
+      potencia_real: real, potencia_estimada: est, pronostico_del_dia: pronHoy,
+      energia_estimada: sum(est), energia_real: sum(real), "indice_desempeño": evaluado ? ind : null,
+      desviacion_sigmas: evaluado ? (ind - 100) / 4 : null, estado,
+      limpieza: ind < 92 ? "Programar limpieza de módulos" : "No requerida",
+      mantenimiento: ind < 85 ? "Inspección de strings recomendada" : "Operación normal",
+      vida_util_anios: k < 6 ? 24.5 : null,
+      energia_pronosticada: pronHoy ? sum(pronHoy) : null,
+      error_energia_pronostico: pronHoy ? (sum(pronHoy) - sum(real)) / sum(real) * 100 : null,
+      r2_pronostico: pronHoy ? .78 + Math.random() * .18 : null,
+      energia_pronostico_siguiente: sum(pronSig)
+    });
+    anterior = pronSig;
+  }
+  return {
+    modelo_cargado: "local",
+    sistema: {
+      prefijo: "local", nombre: "Barranquilla (UAC) · datos de ejemplo", unidad_potencia: "W", horas,
+      pronostico: "Extra Trees con el pronóstico meteorológico del día siguiente",
+      estimacion: "Modelo híbrido físico + Extra Trees", variables_estimacion: ["irradiancia", "temperatura del módulo", "hora"],
+      limite_advertencia: 92, limite_accion: 85, limite_sobreproduccion: 112, irradiacion_minima: 3
+    },
+    registros
+  };
+}
+
+function modoDemo() {
+  prefijo = "local";
+  limpiar();
+  const data = datosEjemplo();
+  $("debug").textContent = JSON.stringify({ ...data, registros: data.registros.slice(-1) }, null, 2);
+  mostrar(data, "datos de ejemplo generados en el navegador");
+  setConexion("demo", "Datos de ejemplo");
+  avisar("warn", "Estás viendo datos de ejemplo, no mediciones reales. Pulsa Actualizar para volver a consultar AWS.", false);
+}
+
+$("sistemas").onclick = e => {
+  const b = e.target.closest("button[data-s]");
+  if (b && b.dataset.s !== prefijo) { prefijo = b.dataset.s; cargar(); }
+};
+$("btnPrev").onclick = () => actualizar(idx - 1);
+$("btnNext").onclick = () => actualizar(idx + 1);
+$("selector").onchange = e => actualizar(Number(e.target.value));
+$("tablaHist").onclick = e => { const tr = e.target.closest("tr[data-i]"); if (tr) actualizar(Number(tr.dataset.i)); };
+$("btnRecargar").onclick = cargar;
+$("btnReintentar").onclick = cargar;
+$("btnDemo").onclick = modoDemo;
+$("btnCsv").onclick = exportarCsv;
+$("auto").onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(cargar, AUTO_MS); };
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input,select,textarea")) return;
+  if (e.key === "ArrowLeft") actualizar(idx - 1);
+  if (e.key === "ArrowRight") actualizar(idx + 1);
+});
+
+// El sistema se toma de la dirección (?sistema=usa); por defecto, el local
+const parametro = new URLSearchParams(location.search).get("sistema");
+if (parametro && NOMBRES[parametro]) prefijo = parametro;
+
+cargar();
+}
+</script>
+</body>
+</html>
