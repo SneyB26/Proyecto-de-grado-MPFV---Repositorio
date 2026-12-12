@@ -1,0 +1,5 @@
+Fuente: Solar Power Generation Data, planta 1, publicado en Kaggle por A. Kannal.
+https://www.kaggle.com/datasets/anikannal/solar-power-generation-data
+
+Plant_1_Generation_Data.csv y Plant_1_Weather_Sensor_Data.csv se incluyen sin modificar, solo para reproducir
+este trabajo. Su uso se rige por las condiciones de la página de Kaggle.

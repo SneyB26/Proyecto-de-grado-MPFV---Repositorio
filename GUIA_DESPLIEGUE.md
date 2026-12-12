@@ -1,30 +1,31 @@
-# Despliegue de la versión final (v7) en AWS
+# Guía de despliegue en AWS
 
-Un solo código para los tres sistemas. Lo que cambia entre local, USA e India viene en el paquete del modelo
-(`modelo_final_fv__sistema__.pkl`, celda 8 de los notebooks de modelado). Los resultados de esta versión ya se
-comprobaron con S3 y DynamoDB simulados: los 14 días de Barranquilla, los 7 de India y los 105 de Estados Unidos dan
-los mismos valores que el historial de la celda 9.
+La misma función Lambda sirve para los tres sistemas. Lo que cambia entre Barranquilla, Estados Unidos e India viene
+en el paquete del modelo (`modelo_final_fv__sistema__.pkl`), que genera la celda 8 de cada notebook de modelado. Cada
+sistema tiene su propia imagen de contenedor en Amazon ECR, y se procesa con la imagen de ese sistema cargada en la
+función.
 
 | Carpeta o archivo | Para qué sirve |
 |---|---|
 | `lambda/lambda_function.py` | Función Lambda; la misma para los tres sistemas |
 | `lambda/Dockerfile`, `lambda/requirements.txt` | Construyen la imagen de cualquiera de los tres sistemas |
-| `lambda/modelo_final_fv__*.pkl` | Paquetes finales de los tres sistemas (los mismos de `Paquetes_AWS`) |
-| `web/index.html` | Panel web para Netlify |
+| `lambda/modelo_final_fv__*.pkl` | Paquetes finales de los tres sistemas |
+| `Dias_para_S3/` | Archivos diarios que se procesan en AWS |
+| `curl/` | Envían los días de cada sistema a la API, en orden de fecha |
+| `colab/Envio_dias_AWS.ipynb` | Alternativa a `curl/` desde Colab; también descarga lo guardado en DynamoDB |
+| `web/index.html` | Panel web publicado en Netlify |
 | `esp32/Sis_FV.ino` | Interfaz embebida de la ESP32-2432S028R |
-| `colab/Envio_dias_AWS.ipynb` | Envía los días en orden y descarga lo guardado en DynamoDB |
 
-## Cambios frente a la versión desplegada
+## Qué hace la función
 
-- El paquete se copia en la imagen como `modelo_fv.pkl` (antes `modelo_rf_v5.pkl`); el `Dockerfile` ya lo hace.
-- Cada día guarda el campo `uso`: `entrenamiento`, `prueba` o `referencia` (días no usados en el modelado, como abril
-  de 2022 en Estados Unidos). Reemplaza a `dentro_del_entrenamiento`; la página entiende los dos.
-- Clave opcional para `POST /infer`: si se crea la variable de entorno `CLAVE_INFERENCIA`, la solicitud debe traer el
-  mismo valor en el encabezado `x-api-key`; sin la variable, todo funciona como antes. `GET /data` y `GET /latest`
-  siguen abiertas para la página y la ESP32.
-- `POST /infer` también acepta las mediciones en el cuerpo (`{"datos": [...], "fecha": "AAAA-MM-DD"}`), sin pasar por S3.
-- ESP32: Estados Unidos se muestra en kW sin dividir (antes se dividía por 1000) y la red Wi-Fi quedó como
-  `NOMBRE_DE_LA_RED` y `CLAVE_DE_LA_RED`: escribe las tuyas solo en tu copia local.
+- `POST /infer` recibe la ruta de un día en S3 (`{"file": "Data/Local/dia_2026-08-25.csv"}`) o las mediciones en el
+  cuerpo (`{"datos": [...], "fecha": "AAAA-MM-DD"}`), calcula el pronóstico, la estimación y los indicadores, y guarda
+  el resultado en DynamoDB.
+- Si existe la variable de entorno `CLAVE_INFERENCIA`, `POST /infer` exige el mismo valor en el encabezado
+  `x-api-key` y responde 401 sin él. `GET /data` y `GET /latest` quedan abiertas para la página y la ESP32.
+- Cada día guarda el campo `uso` (`entrenamiento`, `prueba` o `referencia`, para días que no se usaron en el
+  modelado, como abril de 2022 en Estados Unidos) y `dentro_del_entrenamiento`, que usa la página.
+- Si llega un archivo de otro sistema, la función lo rechaza con error 400.
 
 ## 1. Construir y subir las tres imágenes
 
@@ -45,17 +46,21 @@ do
 done
 ```
 
+El `Dockerfile` copia el paquete en la imagen como `modelo_fv.pkl`.
+
 ## 2. Configurar la función
 
-- Memoria 1024 MB, tiempo de espera 30 s (sin cambios).
-- Variables de entorno opcionales: `BUCKET`, `TABLA_DYNAMODB` y `CLAVE_INFERENCIA`. Si activas la clave, no la
-  escribas en el documento ni en el repositorio.
+- Función `fv_lambda_docker`, tipo imagen de contenedor, x86_64, 1024 MB de memoria y 30 s de tiempo de espera.
+- Variables de entorno opcionales: `BUCKET`, `TABLA_DYNAMODB` y `CLAVE_INFERENCIA`. La clave no se escribe en el
+  código, en el repositorio ni en el documento.
+- Permisos: leer el bucket de S3, escribir y consultar la tabla `fv_predictions` de DynamoDB y escribir en CloudWatch.
+- API Gateway (HTTP API) con las rutas `POST /infer`, `GET /data` y `GET /latest` hacia la función.
 
 ## 3. Empezar el historial desde cero
 
 La función usa los días anteriores guardados para las rachas de limpieza y mantenimiento y para comparar el
-pronóstico. Antes de procesar, borra en DynamoDB (Explorar elementos) los registros de `FV_LOCAL`, `FV_USA` y
-`FV_INDIA`, incluido el de `date = SISTEMA`, para que el historial solo tenga los días de esta versión.
+pronóstico. Antes de procesar un sistema desde cero, borra en DynamoDB (Explorar elementos) sus registros (`FV_LOCAL`,
+`FV_USA` o `FV_INDIA`), incluido el de `date = SISTEMA`.
 
 ## 4. Días en S3
 
@@ -67,6 +72,8 @@ aws s3 cp Dias_para_S3/USA/   s3://modelo-fv-randomfores-barrios/Data/USA/   --r
 aws s3 cp Dias_para_S3/India/ s3://modelo-fv-randomfores-barrios/Data/India/ --recursive
 ```
 
+Con otro bucket, cambia el nombre aquí y en la variable `BUCKET` de la función.
+
 | Sistema | Días, en orden | Cantidad |
 |---|---|---|
 | Barranquilla (`Modelo_local`) | 12 ago 2026 (último de entrenamiento) a 25 ago 2026 | 14 |
@@ -75,47 +82,59 @@ aws s3 cp Dias_para_S3/India/ s3://modelo-fv-randomfores-barrios/Data/India/ --r
 
 ## 5. Procesar los días
 
-Para cada sistema: carga su imagen en la función (Imagen → Implementar nueva imagen → etiqueta del sistema → Guardar,
-o `aws lambda update-function-code --function-name fv_lambda_docker --image-uri $REPO:Modelo_usa`), espera a que la
-actualización termine y ejecuta `colab/Envio_dias_AWS.ipynb` con ese sistema, subiendo su carpeta de días en un .zip.
-La celda 3 descarga `historial_dynamodb__sistema__.csv`, que debe coincidir con `historial_simulacion` del notebook.
+Para cada sistema:
 
-Pérdidas sintéticas: después de los días reales, puedes repetir un sistema con `PERDIDA_SINTETICA = 0.10` para
-mostrar las alertas en la página. Para volver a los datos reales, borra sus registros y procésalo otra vez sin pérdida.
+1. Carga su imagen en la función (Imagen → Implementar nueva imagen → etiqueta del sistema → Guardar, o
+   `aws lambda update-function-code --function-name fv_lambda_docker --image-uri $REPO:Modelo_usa`) y espera a que
+   la actualización termine.
+2. Ejecuta el script del sistema:
+
+   ```bash
+   CLAVE=tu_clave bash curl/curl_usa.sh
+   ```
+
+   Sin `bash` delante, la terminal responde `command not found`. Si la función no tiene `CLAVE_INFERENCIA`, se omite
+   `CLAVE=...`. El script se detiene en el primer día que no responda 200.
+
+Cada sistema se guarda aparte en DynamoDB, así que el orden entre sistemas no importa. Para comprobar la clave,
+ejecuta un script sin `CLAVE`: debe responder error 401.
+
+Pérdidas sintéticas: después de los días reales, puedes repetir un sistema con `PERDIDA_SINTETICA = 0.10` (en
+`colab/Envio_dias_AWS.ipynb`) para ver las alertas en la página. Para volver a los datos reales, borra sus registros y
+procésalo otra vez sin pérdida.
 
 ## 6. Página y ESP32
 
-- Sube `web/index.html` a Netlify en lugar del anterior; `API_URL` ya apunta a la API.
-- Carga `esp32/Sis_FV.ino` con tu red Wi-Fi. El botón BOOT cambia de sistema.
+- Publica la carpeta `web` en Netlify; `API_URL` en `index.html` ya apunta a la API. La página acepta
+  `?sistema=local`, `?sistema=usa` o `?sistema=india`; sin el parámetro muestra Barranquilla.
+- En `esp32/Sis_FV.ino`, cambia `NOMBRE_DE_LA_RED` y `CLAVE_DE_LA_RED` por tu red Wi-Fi solo en tu copia local y
+  cárgalo en la ESP32-2432S028R. El botón BOOT cambia de sistema.
 
-## 7. Lo que falta para terminar el documento (marcado en amarillo)
+## 7. Medir rendimiento y costo
 
-1. Capturas del panel web: Barranquilla el 25 ago 2026, Estados Unidos el 27 abr 2022 e India el 17 jun 2020.
-2. Dos fotos de la ESP32: pantalla de curvas y pantalla de indicadores.
-3. Tamaño de las tres imágenes:
-   `aws ecr describe-images --repository-name fv-model --query "imageDetails[].[imageTags[0],imageSizeInBytes]" --output table`
-4. Registros de CloudWatch Logs Insights del grupo `/aws/lambda/fv_lambda_docker`, en el periodo en que procesaste
-   los días. Inferencias con la función activa:
+Tamaño de las imágenes:
 
-   ```
-   filter @type = "REPORT" and not ispresent(@initDuration)
-   | stats count(*) as n, min(@duration) as min_ms, pct(@duration, 50) as mediana_ms, max(@duration) as max_ms,
-           max(@maxMemoryUsed / 1000 / 1000) as memoria_MB
-   ```
+```bash
+aws ecr describe-images --repository-name fv-model --query "imageDetails[].[imageTags[0],imageSizeInBytes]" --output table
+```
 
-   Arranques en frío:
+En CloudWatch Logs Insights, grupo `/aws/lambda/fv_lambda_docker`, en el periodo en que se procesó cada sistema.
+Inferencias con la función activa:
 
-   ```
-   filter @type = "REPORT" and ispresent(@initDuration)
-   | stats count(*) as n, min(@initDuration) as min_ms, pct(@initDuration, 50) as mediana_ms, max(@initDuration) as max_ms
-   ```
+```
+filter @type = "REPORT" and not ispresent(@initDuration)
+| stats count(*) as n, min(@duration) as min_ms, pct(@duration, 50) as mediana_ms, max(@duration) as max_ms,
+        max(@maxMemoryUsed / 1000 / 1000) as memoria_MB
+```
 
-   Si puedes, haz las consultas una vez por sistema (por las fechas en que tuvo su imagen cargada), porque la tabla
-   del documento separa Barranquilla, Estados Unidos e India.
-5. Costo del mes en Billing → Cost Explorer, por servicio (ECR, Lambda, API Gateway, S3 y DynamoDB).
-6. Si activaste `CLAVE_INFERENCIA` (solo dime sí o no).
-7. Los tres `historial_dynamodb__sistema__.csv` de la celda 3, para confirmar que coinciden con el documento.
-8. Enlaces del repositorio de GitHub y de la página en Netlify.
+Arranques en frío:
+
+```
+filter @type = "REPORT" and ispresent(@initDuration)
+| stats count(*) as n, min(@initDuration) as min_ms, pct(@initDuration, 50) as mediana_ms, max(@initDuration) as max_ms
+```
+
+El costo por servicio (ECR, Lambda, API Gateway, S3 y DynamoDB) está en Billing → Cost Explorer.
 
 ## Errores frecuentes
 
