@@ -29,7 +29,7 @@ de control, alertas de limpieza y mantenimiento y vida útil estimada).
 | `web/` | Panel web publicado en Netlify |
 | `esp32/` | Interfaz embebida para la ESP32-2432S028R |
 | `GUIA_DESPLIEGUE.md` | Pasos para desplegar la arquitectura en AWS |
-| `Documento/` | Documento final del trabajo de grado |
+| `Documentos/` | Documento final del trabajo de grado y el Excel con el presupuesto y cronograma|
 
 Los datos de Barranquilla, Estados Unidos e India vienen en archivos aparte porque cada sistema registra variables
 distintas; los notebooks de cada sistema leen solo los suyos.
